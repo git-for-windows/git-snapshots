@@ -1,5 +1,10 @@
 #!/usr/bin/env node
 
+const escapeHTML = text => text
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+
 const main = async (...args) => {
   const cpus = {
     '64-bit': { label: 'x64 (64-bit)', rank: 3 },
@@ -20,16 +25,24 @@ const main = async (...args) => {
     ['PortableGit', '7z\\.exe'],
     ['MinGit', 'zip', '-BusyBox'],
     ['MinGit', 'zip'],
-  ].map(a => `(${a[0]}-.*?${a[2] || ''}-${cpuRE}\\.${a[1]})`)
+  ].map(a => `(${a[0]}-(.*?)${a[2] || ''}-${cpuRE}\\.${a[1]})`)
     .join('|')})$`, 'i')
   const addURL = url => {
     const fileName = url.replace(/.*\//, '')
     const match = fileName.match(fileNameRegex)
     if (!match) throw new Error(`Cannot parse URL: ${url} (fileName: ${fileName})`)
-    else if (match[1]) urls.installers.push({ url, cpu: cpus[match[2]] })
-    else if (match[3]) urls.portableGits.push({ url, cpu: cpus[match[4]] })
-    else if (match[5]) urls.busyBoxMinGits.push({ url, cpu: cpus[match[6]] })
-    else if (match[7]) urls.minGits.push({ url, cpu: cpus[match[8]] })
+    else if (match[1]) urls.installers.push({
+      url, version: match[2], cpu: cpus[match[3]]
+    })
+    else if (match[4]) urls.portableGits.push({
+      url, version: match[5], cpu: cpus[match[6]]
+    })
+    else if (match[7]) urls.busyBoxMinGits.push({
+      url, version: match[8], cpu: cpus[match[9]]
+    })
+    else if (match[10]) urls.minGits.push({
+      url, version: match[11], cpu: cpus[match[12]]
+    })
     else throw new Error(`Cannot parse URL: ${url}`)
   }
 
@@ -84,6 +97,11 @@ const main = async (...args) => {
   if (!commit) throw new Error('Need a commit!')
   if (Object.values(urls).reduce((a, e) => e.length + a, 0) === 0) throw new Error('Need at least one URL!')
 
+  const { version } = urls.installers
+    .find(e => e.cpu === cpus['64-bit']) ||
+    urls.installers[0] || urls.portableGits[0] ||
+    urls.minGits[0] || urls.busyBoxMinGits[0]
+
   const listURLs = array => array
     .sort((a, b) => b.cpu.rank - a.cpu.rank)
     .map((e, i) => `${i < 1 ? '' : array[i + 1] ? ', ' : ' and '}<a href="${e.url}">${e.cpu.label}</a>`)
@@ -111,7 +129,7 @@ const main = async (...args) => {
   const insert = [
     `<h2 id="${id}">`,
     `<a class="anchor" href="#${id}">&#128279;</a>`,
-    date,
+    escapeHTML(version),
     '<br />',
     `(commit <a href="https://github.com/git-for-windows/git/commit/${commit}">${commit}</a>)</h2>\n`,
     '\n',
