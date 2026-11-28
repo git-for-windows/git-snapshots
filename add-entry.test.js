@@ -6,7 +6,30 @@ const { test } = require('node:test')
 
 const script = path.join(__dirname, 'add-entry.js')
 const root = path.join(__dirname, 'add-entry-test-work')
-const commit = 'a4254934167f5a3d8191f3ff7462851e1b896c5a'
+const git = (dir, args, options = {}) => execFileSync('git', [
+  '-C', dir, '-c', 'commit.gpgSign=false', ...args
+], {
+  encoding: 'utf8',
+  env: {
+    ...process.env,
+    TZ: 'UTC',
+    GIT_AUTHOR_NAME: 'Snapshot Test',
+    GIT_AUTHOR_EMAIL: 'snapshot@example.com',
+    GIT_AUTHOR_DATE: '2026-11-28T00:30:00+02:00',
+    GIT_COMMITTER_NAME: 'Snapshot Test',
+    GIT_COMMITTER_EMAIL: 'snapshot@example.com',
+    GIT_COMMITTER_DATE: '2026-11-28T01:15:00+02:00'
+  },
+  ...options
+}).trimEnd()
+fs.mkdirSync(root, { recursive: true })
+if (!fs.existsSync(path.join(root, '.git'))) git(root, ['init', '--quiet'])
+const tree = git(root, ['hash-object', '-w', '-t', 'tree', '--stdin'], {
+  input: ''
+})
+const commit = git(root, ['commit-tree', tree], {
+  input: 'Snapshot <subject> & metadata\n\nDetails\n'
+})
 const date = '2026-11-27T03:41:21.000Z'
 const version = 'prerelease-2.56.1.windows.1-34-ga425493416-20261127154214'
 const url = name => `https://example.com/${name}`
@@ -34,14 +57,14 @@ test('prefer x64 installer versions, preserving anchors and links', () => {
     `Git-${version}-64-bit.exe`
   ]
   const html = generate('x64-title', files)
-  assert(html.includes(`href="#${date}">&#128279;</a>${version}<br />`))
+  assert(html.includes(`href="#${date}">&#128279;</a>${version}</h2>`))
   for (const file of files) assert(html.includes(`href="${url(file)}"`))
   assert(html.endsWith(original.slice(original.indexOf('<h2'))))
 })
 
 test('fall back to another installer when x64 is absent', () => {
   const html = generate('arm64-title', [`Git-${version}-arm64.exe`])
-  assert(html.includes(`</a>${version}<br />`))
+  assert(html.includes(`</a>${version}</h2>`))
 })
 
 test('support portable-only and MinGit-only snapshots', () => {
@@ -51,13 +74,13 @@ test('support portable-only and MinGit-only snapshots', () => {
     ['busybox', `MinGit-${version}-busybox-64-bit.zip`]
   ]) {
     const html = generate(name, [file])
-    assert(html.includes(`</a>${version}<br />`))
+    assert(html.includes(`</a>${version}</h2>`))
   }
 })
 
 test('escape version text in the heading', () => {
   const html = generate('escaped-title', ['Git-version<&>-64-bit.exe'])
-  assert(html.includes('</a>version&lt;&amp;&gt;<br />'))
+  assert(html.includes('</a>version&lt;&amp;&gt;</h2>'))
 })
 
 test('preserve date insertion and duplicate-anchor suffixes', () => {
@@ -70,4 +93,70 @@ test('preserve date insertion and duplicate-anchor suffixes', () => {
   assert(second.indexOf(`id="${date}"`) < second.indexOf(`id="${date}-2"`))
   assert(second.indexOf(`id="${date}-2"`) <
     second.indexOf('id="2026-11-26T05:02:41.000Z"'))
+})
+
+test('link the Git reference and show dates in UTC without fetching', () => {
+  const html = generate('commit-reference', [`Git-${version}-64-bit.exe`])
+  const reference = git(root, [
+    'log', '-1', '--format=reference', '--date=format-local:%Y-%m-%d',
+    commit
+  ]).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  assert(html.includes(`/commit/${commit}">${reference}</a>`))
+  assert(html.includes('datetime="2026-11-27T23:15:00.000Z"'))
+  assert(html.includes('27 Nov 2026, 23:15:00 UTC'))
+  assert(reference.endsWith(', 2026-11-27)'))
+  assert.equal(git(root, ['remote']), '')
+})
+
+test('fetch a missing commit shallowly without changing existing refs', () => {
+  const dir = path.join(root, 'shallow-fetch')
+  fs.mkdirSync(dir, { recursive: true })
+  const source = `file://${root}`
+  git(root, ['config', 'uploadpack.allowFilter', 'true'])
+  const initial = git(root, ['commit-tree', tree], { input: 'Initial\n' })
+  const blob = git(root, ['hash-object', '-w', '--stdin'], {
+    input: `Not needed for metadata ${process.pid}\n`
+  })
+  const missingTree = git(root, ['mktree'], {
+    input: `100644 blob ${blob}\tfixture.txt\n`
+  })
+  const missingCommit = git(root, ['commit-tree', missingTree], {
+    input: `Missing commit ${process.pid}\n`
+  })
+  if (!fs.existsSync(path.join(dir, '.git'))) {
+    git(dir, ['init', '--quiet'])
+    git(dir, ['remote', 'add', 'origin', source])
+    git(dir, [
+      'fetch', '--depth=1', '--no-tags', '--no-write-fetch-head',
+      'origin', initial
+    ])
+  }
+  git(dir, ['update-ref', 'refs/heads/gh-pages', initial])
+  git(dir, ['update-ref', 'refs/remotes/origin/gh-pages', initial])
+  const refs = git(dir, ['for-each-ref'])
+  const dataObjects = () => git(dir, [
+    'cat-file', '--batch-all-objects', '--batch-check=%(objecttype)'
+  ]).split('\n').filter(type => type === 'tree' || type === 'blob').sort()
+  const existingData = dataObjects()
+  const fetchHead = path.join(dir, '.git', 'FETCH_HEAD')
+  const oldFetchHead = fs.existsSync(fetchHead)
+    ? fs.readFileSync(fetchHead, 'utf8') : null
+  fs.writeFileSync(path.join(dir, 'index.html'), original)
+  execFileSync(process.execPath, [
+    script, `--date=${date}`, `--commit=${missingCommit}`,
+    url(`Git-${version}-64-bit.exe`)
+  ], { cwd: dir })
+  assert.equal(git(dir, ['for-each-ref']), refs)
+  assert.deepEqual(dataObjects(), existingData)
+  assert.equal(fs.existsSync(fetchHead)
+    ? fs.readFileSync(fetchHead, 'utf8') : null, oldFetchHead)
+  assert.equal(git(dir, [
+    'config', 'remote.git-snapshot-metadata.promisor'
+  ]), 'true')
+  assert.equal(git(dir, [
+    'config', 'remote.git-snapshot-metadata.partialclonefilter'
+  ]), 'tree:0')
+  assert.equal(git(dir, [
+    'cat-file', '--batch-check=%(objecttype)'
+  ], { input: `${missingCommit}\n` }), 'commit')
 })

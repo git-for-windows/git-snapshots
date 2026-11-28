@@ -5,6 +5,42 @@ const escapeHTML = text => text
   .replace(/</g, '&lt;')
   .replace(/>/g, '&gt;')
 
+const getCommitMetadata = commit => {
+  const { execFileSync } = require('child_process')
+  const git = (args, options = {}) => execFileSync('git', args, {
+    encoding: 'utf8',
+    env: { ...process.env, TZ: 'UTC', GIT_NO_LAZY_FETCH: '1' },
+    ...options
+  }).trimEnd()
+
+  if (git(['cat-file', '--batch-check=%(objecttype)'], {
+    input: `${commit}\n`
+  }) !== 'commit') {
+    const remote = 'git-snapshot-metadata'
+    const origin = git(['remote', 'get-url', 'origin'])
+    if (git(['remote']).split('\n').includes(remote)) {
+      if (git(['remote', 'get-url', remote]) !== origin) {
+        throw new Error(`Remote '${remote}' does not point at origin`)
+      }
+    } else {
+      git(['remote', 'add', remote, origin])
+    }
+    git(['config', `remote.${remote}.promisor`, 'true'])
+    git(['config', `remote.${remote}.partialclonefilter`, 'tree:0'])
+    git([
+      'fetch', '--depth=1', '--no-tags', '--no-write-fetch-head',
+      '--no-auto-maintenance', '--', remote, commit
+    ])
+  }
+
+  // log avoids fetching trees just to produce a commit reference.
+  const [timestamp, reference] = git([
+    'log', '-1', '--format=%ct%x00%h (%s, %ad)',
+    '--date=format-local:%Y-%m-%d', commit, '--'
+  ]).split('\0')
+  return { reference, date: new Date(Number(timestamp) * 1000) }
+}
+
 const main = async (...args) => {
   const cpus = {
     '64-bit': { label: 'x64 (64-bit)', rank: 3 },
@@ -126,12 +162,26 @@ const main = async (...args) => {
     }
   })()
 
+  const metadata = getCommitMetadata(commit)
+  const commitDate = metadata.date.toLocaleString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+    timeZone: 'UTC'
+  })
   const insert = [
     `<h2 id="${id}">`,
     `<a class="anchor" href="#${id}">&#128279;</a>`,
     escapeHTML(version),
-    '<br />',
-    `(commit <a href="https://github.com/git-for-windows/git/commit/${commit}">${commit}</a>)</h2>\n`,
+    '</h2>\n\n',
+    `<p><a href="https://github.com/git-for-windows/git/commit/${commit}">`,
+    `${escapeHTML(metadata.reference)}</a></p>\n`,
+    `<p>Commit: <time datetime="${metadata.date.toISOString()}">`,
+    `${commitDate} UTC</time></p>\n`,
     '\n',
     '<ul>\n', ...[
       { label: 'Git for Windows installer', urls: urls.installers },
