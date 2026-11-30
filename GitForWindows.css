@@ -382,3 +382,89 @@ footer li {
 h2:not(:hover) .anchor {
 	display: none;
 }
+
+.snapshots .content {
+	width: calc(100% - 2em);
+	min-width: 0;
+	height: auto;
+}
+
+@media screen and (min-width:750px) {
+	.snapshots .content {
+		width: 65%;
+	}
+}
+
+.snapshot {
+	clear: both;
+	margin: 2em 0;
+	padding: 1.25em;
+	border: 2px solid #94C3FF;
+	border-radius: .5em;
+	container-type: inline-size;
+}
+
+.details .snapshot h2 {
+	margin: 0 0 .5em;
+	padding: .5em .6em;
+	border: 0;
+	border-radius: .2em;
+	background: #24589F;
+	box-shadow: none;
+	font-size: 1.2em;
+	font-size: clamp(14px, 3cqw, 1.2em);
+	font-weight: 600;
+	white-space: normal;
+	overflow: visible;
+	overflow-wrap: anywhere;
+	text-overflow: clip;
+	text-align: left;
+	text-shadow: none;
+}
+
+.snapshot h2 .anchor {
+	display: inline;
+	position: static;
+	margin-left: .5em;
+	transform: none;
+	font-size: .8em;
+	font-weight: 400;
+	white-space: nowrap;
+}
+
+.snapshot p {
+	margin: .4em 0;
+	font-size: .9em;
+	text-shadow: none;
+}
+
+.snapshot .commit-reference {
+	display: inline-block;
+	overflow-wrap: anywhere;
+}
+
+.snapshot table {
+	width: 100%;
+	margin-top: 1em;
+	border-collapse: collapse;
+	font-size: .9em;
+	line-height: 1.5;
+}
+
+.snapshot th,
+.snapshot td {
+	padding: .6em .3em;
+	border-top: 1px solid #7198C1;
+	text-align: left;
+	vertical-align: top;
+}
+
+.snapshot th {
+	width: 35%;
+	font-weight: 400;
+}
+
+.snapshot a:hover,
+.snapshot a:focus-visible {
+	text-decoration: underline;
+}

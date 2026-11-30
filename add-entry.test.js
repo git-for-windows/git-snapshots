@@ -57,14 +57,15 @@ test('prefer x64 installer versions, preserving anchors and links', () => {
     `Git-${version}-64-bit.exe`
   ]
   const html = generate('x64-title', files)
-  assert(html.includes(`href="#${date}">&#128279;</a>${version}</h2>`))
+  assert(html.includes(`<h2 id="${date}">${version}<a class="anchor"`))
+  assert(html.includes(`href="#${date}">&#128279;</a></h2>`))
   for (const file of files) assert(html.includes(`href="${url(file)}"`))
   assert(html.endsWith(original.slice(original.indexOf('<h2'))))
 })
 
 test('fall back to another installer when x64 is absent', () => {
   const html = generate('arm64-title', [`Git-${version}-arm64.exe`])
-  assert(html.includes(`</a>${version}</h2>`))
+  assert(html.includes(`>${version}<a class="anchor"`))
 })
 
 test('support portable-only and MinGit-only snapshots', () => {
@@ -74,13 +75,13 @@ test('support portable-only and MinGit-only snapshots', () => {
     ['busybox', `MinGit-${version}-busybox-64-bit.zip`]
   ]) {
     const html = generate(name, [file])
-    assert(html.includes(`</a>${version}</h2>`))
+    assert(html.includes(`>${version}<a class="anchor"`))
   }
 })
 
 test('escape version text in the heading', () => {
   const html = generate('escaped-title', ['Git-version<&>-64-bit.exe'])
-  assert(html.includes('</a>version&lt;&amp;&gt;</h2>'))
+  assert(html.includes('>version&lt;&amp;&gt;<a class="anchor"'))
 })
 
 test('preserve date insertion and duplicate-anchor suffixes', () => {
@@ -106,6 +107,23 @@ test('link the Git reference and show dates in UTC without fetching', () => {
   assert(html.includes('27 Nov 2026, 23:15:00 UTC'))
   assert(reference.endsWith(', 2026-11-27)'))
   assert.equal(git(root, ['remote']), '')
+})
+
+test('keep styled entries intact when inserting among legacy entries', () => {
+  const file = `Git-${version}-64-bit.exe`
+  const first = generate('styled-first', [file])
+  const newer = first.replaceAll(date, '2026-11-28T03:41:21.000Z')
+  const html = generate('styled-insert', [file], ['--insert-by-date'], newer)
+  assert.equal((html.match(/<section class="snapshot">/g) || []).length, 2)
+  assert.equal((html.match(/<\/section>/g) || []).length, 2)
+  assert(html.indexOf('id="2026-11-28T03:41:21.000Z"') <
+    html.indexOf(`id="${date}"`))
+  assert(html.indexOf(`id="${date}"`) <
+    html.indexOf('id="2026-11-26T05:02:41.000Z"'))
+  assert(html.endsWith(original.slice(original.indexOf('<h2'))))
+  assert(html.includes('<table aria-label="Snapshot downloads">'))
+  assert(html.includes('<th scope="row">Git for Windows installer</th>'))
+  assert(html.includes('class="commit-reference" href='))
 })
 
 test('backfill legacy headings without changing anchors or downloads', () => {

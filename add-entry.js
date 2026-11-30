@@ -146,13 +146,14 @@ const main = async (...args) => {
   const fs = require('fs')
   const sections = fs
     .readFileSync('index.html', 'utf-8')
-    .split(/(<h2 .+<\/h2>)/)
+    .split(/(<section class="snapshot">[\s\S]*?<\/section>|<h2 .+<\/h2>)/)
   if (sections.length < 3) throw new Error(`'index.html' is not in the expected format`)
 
+  const sectionID = section => section.match(/<h2 id="([^"]+)"/)[1]
   const existingIDs = new Set(
     sections
       .filter((e, i) => (i % 2) === 1)
-      .map(e => e.replace(/^<h2 id="([^"]+).*/, '$1'))
+      .map(sectionID)
   );
   const id = (() => {
     const stamp = new Date(date).toISOString()
@@ -174,27 +175,32 @@ const main = async (...args) => {
     timeZone: 'UTC'
   })
   const insert = [
+    '<section class="snapshot">\n',
     `<h2 id="${id}">`,
-    `<a class="anchor" href="#${id}">&#128279;</a>`,
     escapeHTML(version),
+    `<a class="anchor" href="#${id}">&#128279;</a>`,
     '</h2>\n\n',
-    `<p><a href="https://github.com/git-for-windows/git/commit/${commit}">`,
+    '<p><a class="commit-reference" ',
+    `href="https://github.com/git-for-windows/git/commit/${commit}">`,
     `${escapeHTML(metadata.reference)}</a></p>\n`,
     `<p>Commit: <time datetime="${metadata.date.toISOString()}">`,
     `${commitDate} UTC</time></p>\n`,
     '\n',
-    '<ul>\n', ...[
+    '<table aria-label="Snapshot downloads">\n<tbody>\n', ...[
       { label: 'Git for Windows installer', urls: urls.installers },
       { label: 'Portable Git (self-extracting <tt>.7z</tt> archive)', urls: urls.portableGits },
       { label: 'MinGit', urls: urls.minGits },
       { label: 'MinGit (BusyBox)', urls: urls.busyBoxMinGits },
-    ].filter(e => e.urls.length > 0).map(e => `<li>${e.label}: ${listURLs(e.urls)}.</li>\n`),
-    '</ul>'
+    ].filter(e => e.urls.length > 0).map(e =>
+      `<tr><th scope="row">${e.label}</th>` +
+      `<td>${listURLs(e.urls)}.</td></tr>\n`),
+    '</tbody>\n</table>\n</section>'
   ].join('')
 
   let index = 1
   if (mode === 'insert-by-date') {
-    while (index + 2 < sections.length && insert.localeCompare(sections[index]) < 0) index += 2
+    while (index + 2 < sections.length &&
+      `${id}"`.localeCompare(`${sectionID(sections[index])}"`) < 0) index += 2
   } else if (mode !== 'append-to-top') throw new Error(`Unhandled mode: '${mode}'`)
   sections[index] = `${insert}\n\n${sections[index]}`
 
