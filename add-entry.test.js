@@ -108,6 +108,36 @@ test('link the Git reference and show dates in UTC without fetching', () => {
   assert.equal(git(root, ['remote']), '')
 })
 
+test('backfill legacy headings without changing anchors or downloads', () => {
+  const dir = path.join(root, 'backfill')
+  fs.mkdirSync(dir, { recursive: true })
+  const downloads = '<ul>\n' +
+    `<li>Installer: <a href="${url(`Git-${version}-arm64.exe`)}">` +
+    'ARM64</a>.</li>\n</ul>'
+  const legacy = '<html><body>\n' + [date, `${date}-2`].map(id =>
+    `<h2 id="${id}"><a class="anchor" href="#${id}">&#128279;</a>` +
+    `Old date<br />(commit <a href="https://github.com/` +
+    `git-for-windows/git/commit/${commit}">${commit}</a>)</h2>\n\n` +
+    downloads).join('\n\n') + '\n</body></html>\n'
+  fs.writeFileSync(path.join(dir, 'index.html'), legacy)
+  const backfill = () => execFileSync(process.execPath, [
+    path.join(__dirname, 'backfill.js')
+  ], { cwd: dir })
+  backfill()
+  const result = fs.readFileSync(path.join(dir, 'index.html'), 'utf8')
+  const attributes = (html, name) =>
+    [...html.matchAll(new RegExp(`\\b${name}="([^"]+)"`, 'g'))]
+      .map(match => match[1])
+  assert.deepEqual(attributes(result, 'id'), attributes(legacy, 'id'))
+  assert.deepEqual(attributes(result, 'href'), attributes(legacy, 'href'))
+  assert.equal(result.split(downloads).length, 3)
+  assert.equal(result.split(`</a>${version}</h2>`).length, 3)
+  assert(result.includes('Snapshot &lt;subject&gt; &amp; metadata'))
+  assert(result.includes('datetime="2026-11-27T23:15:00.000Z"'))
+  backfill()
+  assert.equal(fs.readFileSync(path.join(dir, 'index.html'), 'utf8'), result)
+})
+
 test('fetch a missing commit shallowly without changing existing refs', () => {
   const dir = path.join(root, 'shallow-fetch')
   fs.mkdirSync(dir, { recursive: true })
