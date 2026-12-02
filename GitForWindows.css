@@ -8,7 +8,7 @@ li a {
 }
 
 a {
-	color: #94C3FF;
+	color: #ffe680;
 	text-decoration: none;
 }
 
@@ -254,7 +254,7 @@ footer li {
 }
 
 .details {
-	background-color: #2C66B8;
+	background-color: #1D3F6F;
 }
 
 .details article {
@@ -271,7 +271,6 @@ footer li {
 }
 
 .details p a {
-	color: #A3CFFF;
 	text-decoration: underline;
 }
 
