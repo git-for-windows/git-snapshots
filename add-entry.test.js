@@ -190,3 +190,20 @@ test('fetch a missing commit shallowly without changing existing refs', () => {
     'cat-file', '--batch-check=%(objecttype)'
   ], { input: `${missingCommit}\n` }), 'commit')
 })
+
+test('close omitted list items without touching closed ones', () => {
+  const dir = path.join(root, 'close-list-items')
+  fs.mkdirSync(dir, { recursive: true })
+  const file = path.join(dir, 'index.html')
+  const input = '<ul>\n<li>Open: <a href="x">x</a>.\n' +
+    '<li>Closed: <a href="y">y</a>.</li></ul>\n'
+  fs.writeFileSync(file, input)
+  const run = () => execFileSync(process.execPath, [
+    path.join(__dirname, 'close-list-items.js')
+  ], { cwd: dir })
+  run()
+  const expected = input.replace('</a>.\n', '</a>.</li>\n')
+  assert.equal(fs.readFileSync(file, 'utf8'), expected)
+  run()
+  assert.equal(fs.readFileSync(file, 'utf8'), expected)
+})
