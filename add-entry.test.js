@@ -225,3 +225,34 @@ test('close omitted list items without touching closed ones', () => {
   run()
   assert.equal(fs.readFileSync(file, 'utf8'), expected)
 })
+
+test('convert legacy entries to panels, keeping anchors and links', () => {
+  const dir = path.join(root, 'apply-layout')
+  fs.mkdirSync(dir, { recursive: true })
+  const file = path.join(dir, 'index.html')
+  const legacy = '<meta http-equiv="x">\n<body class="details">\n' +
+    [date, `${date}-2`].map(id =>
+      `<h2 id="${id}"><a class="anchor" href="#${id}">&#128279;</a>` +
+      `${version}</h2>\n\n<p><a href="${url(`c${id}`)}">ref</a></p>\n\n` +
+      `<ul>\n<li>Installer: <a href="${url(`i${id}`)}">x64</a>.</li>\n` +
+      `<li>MinGit: <a href="${url(`m${id}`)}">x86</a>.</li></ul>`
+    ).join('\n\n') + '\n</body>\n'
+  fs.writeFileSync(file, legacy)
+  const run = () => execFileSync(process.execPath, [
+    path.join(__dirname, 'apply-layout.js')
+  ], { cwd: dir })
+  run()
+  const result = fs.readFileSync(file, 'utf8')
+  const attributes = (html, name) =>
+    [...html.matchAll(new RegExp(`\\b${name}="([^"]+)"`, 'g'))]
+      .map(match => match[1])
+  assert.deepEqual(attributes(result, 'id'), attributes(legacy, 'id'))
+  assert.deepEqual(attributes(result, 'href'), attributes(legacy, 'href'))
+  assert.equal(result.split('<section class="snapshot">').length, 3)
+  assert(result.includes(`<h2 id="${date}">${version}<a class="anchor"`))
+  assert(result.includes('class="commit-reference" href='))
+  assert(result.includes('x86</a>.</td></tr>\n</tbody>'))
+  assert(!result.includes('<li>') && !result.includes('</li>'))
+  run()
+  assert.equal(fs.readFileSync(file, 'utf8'), result)
+})
