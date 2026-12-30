@@ -415,7 +415,7 @@ h2:not(:hover) .anchor {
 	padding: .5em .6em;
 	border: 0;
 	border-radius: .2em;
-	background: #24589F;
+	background-color: transparent;
 	box-shadow: none;
 	font-size: 1.2em;
 	font-size: clamp(14px, 3cqw, 1.2em);
